@@ -31,10 +31,10 @@ class Settings(BaseSettings):
 
     # Shagun limits are enforced here on the server. SHAGUN_AMOUNT is the minimum (and the default);
     # the sender may choose more, up to SHAGUN_MAX_AMOUNT. Whole rupees only.
-    shagun_amount: Decimal = Field(default=Decimal("51"), ge=1)
+    shagun_amount: Decimal = Field(default=Decimal("21"), ge=1)
     shagun_max_amount: Decimal = Field(default=Decimal("10000"), ge=1)
     # Quick-pick amounts shown in the app (comma-separated rupees).
-    shagun_presets: str = "51,101,251,501,1100"
+    shagun_presets: str = "21,51,101,251,501"
     # Every order id starts with this, so a Cashfree account shared with other projects stays separable.
     order_prefix: str = Field(default="diwali", pattern=r"^[a-z0-9]{2,12}$")
     order_expiry_minutes: int = Field(default=30, ge=15, le=1440)
