@@ -105,6 +105,8 @@ CATALOG: dict[str, tuple[str, int]] = {
     "cheers:mocktail": ("Mocktail", FREE),
     "cheers:bubbly": ("Sparkling Bubbly", FREE),
     "cheers:glasses": ("Cheers Glasses", TEN),
+    # ── Extras ──
+    "photos": ("Photos", TEN),  # one flat price for all the photos in a gift, however many
 }
 
 
@@ -119,7 +121,7 @@ class BillLine:
 
 
 def bill_lines(content: dict[str, Any]) -> list[BillLine]:
-    """One line per chosen item/design on the thali, in the order the sender added them."""
+    """One line per chosen item/design on the thali, in the order the sender added them, then one for photos (if any)."""
     lines: list[BillLine] = []
     styles: dict[str, list[str]] = content.get("styles") or {}
     for item in content.get("items") or []:
@@ -128,6 +130,10 @@ def bill_lines(content: dict[str, Any]) -> list[BillLine]:
         for key in keys:
             name, price = CATALOG.get(key, (key.split(":")[-1].replace("-", " ").title(), FREE))
             lines.append(BillLine(key, name, price))
+    photos = content.get("photos") or []
+    if photos:
+        name, price = CATALOG["photos"]
+        lines.append(BillLine("photos", f"{name} ({len(photos)})", price))
     return lines
 
 

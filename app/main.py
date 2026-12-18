@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,18 +9,34 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.database import SessionLocal, engine, init_db
+from app.routes import photos as photo_routes
 from app.routes import thalis, webhooks
+from app.services import photos
 from app.services.cashfree import CashfreeClient, CashfreeError
+from app.services.storage import SupabaseStorage
 
 settings = get_settings()
 logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("diwali")
 
 
+async def _sweep_photos_forever(storage: SupabaseStorage) -> None:
+    """Every few hours, delete photos that never became part of a paid gift."""
+    while True:
+        try:
+            async with SessionLocal() as session:
+                await photos.sweep_orphans(session, storage)
+        except Exception:  # noqa: BLE001 — keep sweeping even if one run fails
+            logger.exception("Photo sweep failed")
+        await asyncio.sleep(6 * 3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     app.state.cashfree = CashfreeClient(settings)
+    app.state.storage = SupabaseStorage(settings)
+    sweeper = asyncio.create_task(_sweep_photos_forever(app.state.storage)) if settings.photos_enabled else None
     if settings.cashfree_enabled:
         logger.info("Cashfree ready (%s mode), shagun ₹%s", settings.cashfree_env, settings.shagun_amount)
     else:
@@ -27,6 +44,11 @@ async def lifespan(app: FastAPI):
     for warning in settings.config_warnings():
         logger.warning("Config: %s", warning)
     yield
+    if sweeper:
+        sweeper.cancel()
+        with suppress(asyncio.CancelledError):
+            await sweeper
+    await app.state.storage.aclose()
     await app.state.cashfree.aclose()
     await engine.dispose()
 
@@ -65,6 +87,7 @@ async def cashfree_error_handler(_: Request, exc: CashfreeError) -> JSONResponse
 
 
 app.include_router(thalis.router)
+app.include_router(photo_routes.router)
 app.include_router(webhooks.router)
 
 

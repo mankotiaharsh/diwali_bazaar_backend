@@ -47,13 +47,23 @@ class Settings(BaseSettings):
     email_reply_to: str = ""
     invoice_prefix: str = Field(default="DB", pattern=r"^[A-Z0-9]{1,8}$")
 
+    # Photo uploads go to a PRIVATE Supabase Storage bucket (see supabase/photos.sql).
+    # SUPABASE_URL is https://<project-ref>.supabase.co; the key is the service_role secret — server only, never the frontend.
+    # Without both, the "Add photos" button is hidden and uploads return 503.
+    supabase_url: str = ""
+    supabase_service_key: SecretStr = SecretStr("")
+    supabase_bucket: str = "gift-photos"
+    max_photos: int = Field(default=6, ge=1, le=10)  # per gift
+    photo_max_mb: int = Field(default=10, ge=1, le=25)  # size of the original upload; we shrink it before storing
+    photo_uploads_per_hour: int = Field(default=30, ge=1)  # per visitor IP
+
     @model_validator(mode="after")
     def _check_limits(self) -> "Settings":
         if self.shagun_max_amount < self.shagun_amount:
             raise ValueError("SHAGUN_MAX_AMOUNT must be at least SHAGUN_AMOUNT")
         return self
 
-    @field_validator("frontend_base_url", "backend_public_url")
+    @field_validator("frontend_base_url", "backend_public_url", "supabase_url")
     @classmethod
     def _strip_trailing_slash(cls, v: str) -> str:
         return v.strip().rstrip("/")
@@ -98,6 +108,10 @@ class Settings(BaseSettings):
         return sorted(set(values)) or [self.min_amount]
 
     @property
+    def photos_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_key.get_secret_value())
+
+    @property
     def emails_enabled(self) -> bool:
         return bool(self.resend_api_key.get_secret_value())
 
@@ -127,6 +141,8 @@ class Settings(BaseSettings):
             warnings.append("APP_ENV is not 'production' while taking real payments (API docs are public).")
         if not self.emails_enabled:
             warnings.append("RESEND_API_KEY is not set — receipt emails are only logged.")
+        if not self.photos_enabled:
+            warnings.append("SUPABASE_URL / SUPABASE_SERVICE_KEY are not set — photo uploads are off.")
         return warnings
 
     @property

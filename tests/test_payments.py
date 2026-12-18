@@ -5,7 +5,6 @@ import json
 
 import pytest
 
-from app.services import receipts
 
 
 def _checkout(client, body):
@@ -18,19 +17,6 @@ def _signed(payload: dict, secret: str = "test_secret", ts: str = "1730000000000
     raw = json.dumps(payload).encode()
     sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + raw, hashlib.sha256).digest()).decode()
     return raw, {"x-webhook-timestamp": ts, "x-webhook-signature": sig, "content-type": "application/json"}
-
-
-@pytest.fixture
-def sent_emails(monkeypatch):
-    """Capture receipt emails instead of calling Resend."""
-    outbox = []
-
-    async def fake_send_email(**kw):
-        outbox.append(kw)
-        return True
-
-    monkeypatch.setattr(receipts, "send_email", fake_send_email)
-    return outbox
 
 
 def test_health_and_config(client):
@@ -48,6 +34,8 @@ def test_health_and_config(client):
         "payments_enabled": True,
         "receipts_enabled": False,
         "item_prices": cfg["item_prices"],
+        "photos_enabled": True,
+        "max_photos": 3,
     }
     assert cfg["item_prices"]["dry-fruits"] == 10
     assert cfg["item_prices"]["mithai:laddoo"] == 0 and cfg["item_prices"]["mithai:jalebi"] == 10

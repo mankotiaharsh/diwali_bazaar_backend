@@ -50,3 +50,20 @@ class Thali(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     receipt_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class GiftPhoto(Base):
+    """
+    A photo a sender uploaded, stored (shrunk, location data removed) in the private Supabase Storage bucket.
+    thali_id is set once the gift it's in is paid; photos never attached to a paid gift are deleted after a day.
+    """
+
+    __tablename__ = "gift_photos"
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)  # random, unguessable
+    storage_path: Mapped[str] = mapped_column(String(200))  # path inside the bucket, e.g. 2026/12/<id>.jpg
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    thali_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

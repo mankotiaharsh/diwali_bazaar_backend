@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from app.deps import CashfreeDep, SessionDep, SettingsDep
+from app.deps import CashfreeDep, SessionDep, SettingsDep, StorageDep
 from app.models import ThaliStatus
 from app.schemas import (
     CheckoutRequest,
@@ -13,7 +13,7 @@ from app.schemas import (
     VerifyResponse,
 )
 from app.pricing import public_prices
-from app.services import receipts, thalis
+from app.services import photos, receipts, thalis
 
 router = APIRouter(prefix="/api", tags=["Thalis"])
 
@@ -31,6 +31,8 @@ async def public_config(settings: SettingsDep) -> PublicConfig:
         payments_enabled=settings.cashfree_enabled,
         receipts_enabled=settings.emails_enabled,
         item_prices=public_prices(),
+        photos_enabled=settings.photos_enabled,
+        max_photos=settings.max_photos,
     )
 
 
@@ -39,7 +41,7 @@ async def checkout(req: CheckoutRequest, session: SessionDep, cashfree: Cashfree
     """Save the thali as pending and create a Cashfree order for the chosen shagun. Returns the checkout session id."""
     try:
         return await thalis.start_checkout(session, cashfree, settings, req)
-    except thalis.InvalidAmount as exc:
+    except (thalis.InvalidAmount, thalis.InvalidPhotos) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
@@ -59,9 +61,11 @@ async def verify(
 
 
 @router.get("/thalis/{public_id}", response_model=PublicThali)
-async def get_thali(public_id: PublicId, session: SessionDep) -> PublicThali:
+async def get_thali(public_id: PublicId, session: SessionDep, storage: StorageDep) -> PublicThali:
     """What the recipient's link loads. Unpaid or unknown ids look the same: not found."""
     thali = await thalis.get_paid_thali(session, public_id)
     if thali is None:
         raise HTTPException(status_code=404, detail="Thali not found")
-    return PublicThali(id=thali.public_id, thali=ThaliContent.model_validate(thali.content))
+    content = ThaliContent.model_validate(thali.content)
+    urls = await photos.photo_urls(session, storage, content.photos)
+    return PublicThali(id=thali.public_id, thali=content, photo_urls=urls)

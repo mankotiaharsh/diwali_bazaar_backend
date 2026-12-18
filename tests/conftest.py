@@ -16,15 +16,20 @@ os.environ.update(
     EMAIL_REPLY_TO="help@example.com",
     ORDER_PREFIX="diwali",
     BACKEND_PUBLIC_URL="",
+    SUPABASE_URL="http://127.0.0.1:9",  # never contacted: tests swap in FakeStorage
+    SUPABASE_SERVICE_KEY="test_service_key",
+    MAX_PHOTOS="3",
 )
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
-from app.deps import get_cashfree  # noqa: E402
+from app.deps import get_cashfree, get_storage  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.cashfree import CashfreeClient  # noqa: E402
+from app.services import receipts  # noqa: E402
+from app.services.storage import SupabaseStorage  # noqa: E402
 
 
 class FakeCashfree(CashfreeClient):
@@ -59,9 +64,34 @@ def fake_cashfree():
     return FakeCashfree()
 
 
+class FakeStorage(SupabaseStorage):
+    """Keeps 'uploaded' files in memory instead of Supabase."""
+
+    def __init__(self):
+        super().__init__(get_settings())
+        self.files: dict[str, bytes] = {}
+
+    async def upload(self, path, data, content_type):
+        assert content_type == "image/jpeg"
+        self.files[path] = data
+
+    async def signed_urls(self, paths, expires_in=6 * 3600):
+        return {p: f"https://storage.test/{p}?token=t" for p in paths if p in self.files}
+
+    async def remove(self, paths):
+        for p in paths:
+            self.files.pop(p, None)
+
+
 @pytest.fixture
-def client(fake_cashfree):
+def fake_storage():
+    return FakeStorage()
+
+
+@pytest.fixture
+def client(fake_cashfree, fake_storage):
     app.dependency_overrides[get_cashfree] = lambda: fake_cashfree
+    app.dependency_overrides[get_storage] = lambda: fake_storage
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -80,3 +110,16 @@ def thali_body():
         "phone": "+91 98765 43210",
         "email": "Priya@Example.com",
     }
+
+
+@pytest.fixture
+def sent_emails(monkeypatch):
+    """Capture receipt emails instead of calling Resend."""
+    outbox = []
+
+    async def fake_send_email(**kw):
+        outbox.append(kw)
+        return True
+
+    monkeypatch.setattr(receipts, "send_email", fake_send_email)
+    return outbox

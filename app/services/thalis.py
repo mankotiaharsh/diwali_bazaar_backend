@@ -14,6 +14,7 @@ from app.models import Thali, ThaliStatus, utcnow
 from app.occasions import OCCASIONS
 from app.pricing import bill_lines
 from app.schemas import CheckoutRequest, CheckoutResponse
+from app.services import photos
 from app.services.cashfree import CashfreeClient, CashfreeError
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,10 @@ class InvalidAmount(ValueError):
     pass
 
 
+class InvalidPhotos(ValueError):
+    pass
+
+
 def resolve_amount_paise(settings: Settings, amount: int | None) -> int:
     """The sender may give more than the minimum shagun, within the server's limits."""
     rupees = settings.min_amount if amount is None else amount
@@ -46,6 +51,13 @@ async def start_checkout(
     session: AsyncSession, cashfree: CashfreeClient, settings: Settings, req: CheckoutRequest
 ) -> CheckoutResponse:
     shagun_paise = resolve_amount_paise(settings, req.amount)
+    if req.thali.photos:
+        if not settings.photos_enabled:
+            raise InvalidPhotos("Photos aren't available right now. Please remove them and try again.")
+        if len(req.thali.photos) > settings.max_photos:
+            raise InvalidPhotos(f"You can add up to {settings.max_photos} photos.")
+        if await photos.missing_photos(session, req.thali.photos):
+            raise InvalidPhotos("One of your photos has expired. Please remove it and add it again.")
     order_id = f"{settings.order_prefix}_{uuid4().hex[:24]}"
     public_id = await _new_public_id(session)
     content = req.thali.model_dump(by_alias=True)
@@ -134,6 +146,8 @@ async def sync_order(session: AsyncSession, cashfree: CashfreeClient, order_id: 
             thali.status, thali.paid_at = ThaliStatus.PAID, paid_at
             if newly_paid:
                 await _attach_payment_details(cashfree, thali)
+                # The photos now belong to a paid gift, so the daily sweep leaves them alone.
+                await photos.attach_photos(session, list((thali.content or {}).get("photos") or []), thali.id)
                 logger.info("Payment confirmed order=%s thali=%s", order_id, thali.public_id)
     elif state in _DEAD_ORDER_STATES:
         thali.status = ThaliStatus.FAILED

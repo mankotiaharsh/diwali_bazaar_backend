@@ -8,3 +8,5 @@ asyncpg==0.32.0
 httpx==0.28.1
 email-validator==2.3.0
 fpdf2==2.8.9
+python-multipart==0.0.36
+Pillow==13.0.0

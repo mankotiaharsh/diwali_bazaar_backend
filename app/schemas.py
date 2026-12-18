@@ -13,6 +13,8 @@ NOTE_MAX = 300
 
 # Item and design ids from the frontend, e.g. "mithai", "kaju-katli".
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,30}$")]
+# Ids returned by POST /api/photos.
+PhotoId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{10,24}$")]
 
 
 class ThaliContent(BaseModel):
@@ -25,8 +27,10 @@ class ThaliContent(BaseModel):
     items: list[Slug] = Field(min_length=1, max_length=20)
     styles: dict[Slug, list[Slug]] = Field(default_factory=dict, max_length=20)
     note: str = Field(default="", max_length=NOTE_MAX)
+    # Uploaded photo ids, in the order they're shown. The server's MAX_PHOTOS is checked at checkout.
+    photos: list[PhotoId] = Field(default_factory=list, max_length=10)
 
-    @field_validator("items")
+    @field_validator("items", "photos")
     @classmethod
     def _unique_items(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(v))
@@ -97,6 +101,15 @@ class VerifyResponse(BaseModel):
 class PublicThali(BaseModel):
     id: str
     thali: ThaliContent
+    # Temporary signed links to the sender's photos (private bucket), same order as thali.photos.
+    photo_urls: list[str] = Field(default_factory=list)
+
+
+class UploadedPhoto(BaseModel):
+    id: str
+    url: str | None  # temporary preview link for the sender
+    width: int
+    height: int
 
 
 class PublicConfig(BaseModel):
@@ -110,3 +123,5 @@ class PublicConfig(BaseModel):
     receipts_enabled: bool
     # Whole rupees per "item" or "item:design" key; anything missing is free.
     item_prices: dict[str, int]
+    photos_enabled: bool
+    max_photos: int
