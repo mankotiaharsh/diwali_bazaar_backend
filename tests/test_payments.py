@@ -209,3 +209,40 @@ def test_bill_uses_server_prices():
         ("Dry Fruits", 1000), ("Akash Kandil", 0), ("Toran", 0), ("Fairy Lights", 1000),
         ("Milk Chocolate", 0), ("Gift Box", 1000),
     ]  # phool isn't on the thali, so its kamal isn't billed
+
+
+def test_old_clients_without_occasion_get_a_diwali_thali(client, fake_cashfree, thali_body, sent_emails):
+    data = _checkout(client, thali_body)
+    fake_cashfree.order_states[data["order_id"]] = "PAID"
+    thali_id = client.post("/api/thalis/verify", json={"order_id": data["order_id"]}).json()["thali_id"]
+    assert client.get(f"/api/thalis/{thali_id}").json()["thali"]["occasion"] == "diwali"
+    assert "Diwali thali" in sent_emails[0]["subject"]
+
+
+def test_birthday_box_is_billed_and_named_for_its_occasion(client, fake_cashfree, sent_emails):
+    body = {
+        "thali": {
+            "occasion": "birthday",
+            "from": "Aman",
+            "to": "Riya",
+            "items": ["cake", "balloons", "gifts"],
+            "styles": {"cake": ["rainbow"], "balloons": ["bunch", "star"], "gifts": ["teddy"]},
+            "note": "Happy birthday!",
+        },
+        "phone": "9876543210",
+        "email": "aman@example.com",
+    }
+    data = _checkout(client, body)
+    assert (data["items_total"], data["amount"]) == ("30", "81")  # rainbow cake + star balloon + teddy, plus ₹51
+    assert fake_cashfree.created[-1]["note"] == "Birthday box from Aman to Riya"
+
+    fake_cashfree.order_states[data["order_id"]] = "PAID"
+    thali_id = client.post("/api/thalis/verify", json={"order_id": data["order_id"]}).json()["thali_id"]
+    assert client.get(f"/api/thalis/{thali_id}").json()["thali"]["occasion"] == "birthday"
+    assert sent_emails[0]["subject"].startswith("Your birthday box for Riya is ready")
+    assert "birthday special" in sent_emails[0]["html"] and "happy Diwali" not in sent_emails[0]["html"]
+
+
+def test_unknown_occasion_is_rejected(client, thali_body):
+    body = {**thali_body, "thali": {**thali_body["thali"], "occasion": "halloween"}}
+    assert client.post("/api/thalis/checkout", json=body).status_code == 422

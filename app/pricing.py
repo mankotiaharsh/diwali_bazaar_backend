@@ -1,5 +1,5 @@
 """
-Item price list — the single source of truth for what each thali costs.
+Item price list — the single source of truth for what each gift (thali, box or hamper) costs.
 
 Keys are "item" for plain items and "item:design" for items with several designs.
 The frontend shows these prices (via /api/config) but the bill is always computed here.
@@ -14,6 +14,7 @@ TEN = 1000  # paise
 
 # key: (display name, price in paise)
 CATALOG: dict[str, tuple[str, int]] = {
+    # ── Diwali ──
     # Plain items
     "dry-fruits": ("Dry Fruits", TEN),
     # Diya — all free
@@ -41,7 +42,7 @@ CATALOG: dict[str, tuple[str, int]] = {
     "phool:mogra": ("Mogra", TEN),
     "phool:mala": ("Genda Mala", TEN),
     "phool:pankhudi": ("Gulab Pankhudi", TEN),
-    # Chocolate
+    # Chocolate (on every occasion's shelf)
     "chocolate:milk": ("Milk Chocolate", FREE),
     "chocolate:dark": ("Dark Chocolate", FREE),
     "chocolate:box": ("Gift Box", TEN),
@@ -63,6 +64,47 @@ CATALOG: dict[str, tuple[str, int]] = {
     "pooja:kapoor": ("Kapoor", FREE),
     "pooja:kalash": ("Kalash", FREE),
     "pooja:ghanti": ("Ghanti", FREE),
+    # ── Birthday ──
+    "cake:chocolate": ("Chocolate Cake", FREE),
+    "cake:strawberry": ("Strawberry Cake", FREE),
+    "cake:rainbow": ("Rainbow Cake", TEN),
+    "balloons:bunch": ("Balloon Bunch", FREE),
+    "balloons:heart": ("Heart Balloon", FREE),
+    "balloons:star": ("Star Balloon", TEN),
+    "party:hat": ("Party Hat", FREE),
+    "party:popper": ("Party Popper", FREE),
+    "party:confetti": ("Confetti", TEN),
+    "treats:cupcake": ("Cupcake", FREE),
+    "treats:ice-cream": ("Ice Cream", FREE),
+    "treats:donut": ("Donut", TEN),
+    "gifts:surprise": ("Surprise Box", FREE),
+    "gifts:teddy": ("Teddy Bear", TEN),
+    "gifts:bouquet": ("Bouquet", TEN),
+    # ── Christmas ──
+    "tree:classic": ("Christmas Tree", FREE),
+    "tree:snowy": ("Snowy Tree", FREE),
+    "tree:golden": ("Golden Tree", TEN),
+    "ornaments:bauble": ("Bauble", FREE),
+    "ornaments:star": ("Christmas Star", FREE),
+    "ornaments:bell": ("Jingle Bells", TEN),
+    "ornaments:wreath": ("Wreath", TEN),
+    "xmas-treats:candy-cane": ("Candy Cane", FREE),
+    "xmas-treats:gingerbread": ("Gingerbread Man", FREE),
+    "xmas-treats:plum-cake": ("Plum Cake", TEN),
+    "santa:hat": ("Santa Hat", FREE),
+    "santa:stocking": ("Stocking", FREE),
+    "santa:snowman": ("Snowman", TEN),
+    # ── New Year ──
+    "midnight:clock": ("Midnight Clock", FREE),
+    "midnight:banner": ("New Year Banner", FREE),
+    "midnight:disco-ball": ("Disco Ball", TEN),
+    "fireworks:sparkler": ("Sparkler", FREE),
+    "fireworks:fountain": ("Fountain", FREE),
+    "fireworks:rocket": ("Sky Rocket", TEN),
+    "fireworks:spinner": ("Spinner", TEN),
+    "cheers:mocktail": ("Mocktail", FREE),
+    "cheers:bubbly": ("Sparkling Bubbly", FREE),
+    "cheers:glasses": ("Cheers Glasses", TEN),
 }
 
 

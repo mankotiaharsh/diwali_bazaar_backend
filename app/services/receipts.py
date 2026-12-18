@@ -11,6 +11,7 @@ from fpdf.enums import XPos, YPos
 from app.config import Settings, get_settings
 from app.database import SessionLocal
 from app.models import Thali, ThaliStatus, utcnow
+from app.occasions import occasion_of
 from app.services.email import send_email
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,10 @@ class Receipt:
     method: str
     link: str
     support_email: str
+    brand: str
+    gift: str  # "Diwali thali", "birthday box"…
+    emoji: str
+    wish: str
 
 
 def _money(paise: int) -> str:
@@ -61,6 +66,7 @@ def _as_ist(dt: datetime) -> datetime:
 
 def build_receipt(thali: Thali, settings: Settings) -> Receipt:
     paid_at = _as_ist(thali.paid_at or thali.created_at)
+    occasion = occasion_of(thali.content)
     return Receipt(
         invoice_no=f"{settings.invoice_prefix}-{paid_at:%Y%m%d}-{thali.id:05d}",
         paid_on=paid_at.strftime("%d %b %Y, %I:%M %p IST"),
@@ -77,6 +83,10 @@ def build_receipt(thali: Thali, settings: Settings) -> Receipt:
         method=METHOD_LABELS.get(thali.payment_method or "", (thali.payment_method or "Online").replace("_", " ").title()),
         link=f"{settings.frontend_base_url}/t/{thali.public_id}",
         support_email=settings.email_reply_to,
+        brand=settings.brand_name,
+        gift=occasion.gift,
+        emoji=occasion.emoji,
+        wish=occasion.wish,
     )
 
 
@@ -108,11 +118,11 @@ def build_invoice_pdf(r: Receipt) -> bytes:
     pdf.set_xy(18, 10)
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 20)
-    pdf.cell(w / 2, 10, "Diwali Bazaar")
+    pdf.cell(w / 2, 10, _latin1(r.brand))
     pdf.set_font("Helvetica", "B", 14)
     pdf.cell(w / 2, 10, "INVOICE", align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_font("Helvetica", "", 9)
-    pdf.cell(w, 6, "Digital Diwali thali greetings")
+    pdf.cell(w, 6, "Digital festival & birthday greetings")
 
     pdf.set_xy(18, 44)
     line("Invoice no.", r.invoice_no)
@@ -160,7 +170,7 @@ def build_invoice_pdf(r: Receipt) -> bytes:
     pdf.ln(8)
     pdf.set_text_color(110, 90, 75)
     pdf.set_font("Helvetica", "", 9)
-    pdf.multi_cell(w, 5, _latin1(f"Your thali link: {r.link}"))
+    pdf.multi_cell(w, 5, _latin1(f"Your {r.gift} link: {r.link}"))
     pdf.ln(2)
     notes = "This is a computer-generated invoice and does not need a signature. Payment processed by Cashfree Payments."
     if r.support_email:
@@ -184,7 +194,7 @@ def build_email(r: Receipt) -> tuple[str, str, str]:
         f'<tr><td style="padding:5px 0;color:#3b1d0f">Shagun for {e["recipient"]}</td>'
         f'<td style="padding:5px 0;text-align:right;color:#3b1d0f">₹{e["shagun"]}</td></tr>'
     )
-    subject = f"Your Diwali thali for {r.recipient} is ready - receipt {r.invoice_no}"
+    subject = f"Your {r.gift} for {r.recipient} is ready - receipt {r.invoice_no}"
     rows = "".join(
         f'<tr><td style="padding:6px 0;color:#8a5a3c">{label}</td>'
         f'<td style="padding:6px 0;text-align:right;color:#3b1d0f">{value}</td></tr>'
@@ -208,19 +218,19 @@ def build_email(r: Receipt) -> tuple[str, str, str]:
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
   <tr><td style="background:#5b21b6;padding:24px 28px;color:#ffffff">
-    <div style="font-size:22px;font-weight:bold">🪔 Diwali Bazaar</div>
+    <div style="font-size:22px;font-weight:bold">{e["emoji"]} {e["brand"]}</div>
     <div style="font-size:14px;opacity:.85;margin-top:4px">Payment receipt</div>
   </td></tr>
   <tr><td style="padding:28px">
     <p style="margin:0 0 8px;font-size:18px;color:#3b1d0f">Thank you, {e["sender"]}!</p>
     <p style="margin:0 0 20px;font-size:15px;color:#3b1d0f;line-height:1.5">
-      We received your payment of <b>₹{e["amount"]}</b>. Your Diwali thali for <b>{e["recipient"]}</b> is ready to share.
+      We received your payment of <b>₹{e["amount"]}</b>. Your {e["gift"]} for <b>{e["recipient"]}</b> is ready to share.
     </p>
     <p style="margin:0 0 24px;text-align:center">
-      <a href="{e["link"]}" style="display:inline-block;background:#5b21b6;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px">Open your thali link</a>
+      <a href="{e["link"]}" style="display:inline-block;background:#5b21b6;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px">Open your {e["gift"].split()[-1]} link</a>
     </p>
     <p style="margin:0 0 20px;font-size:13px;color:#8a5a3c;text-align:center;word-break:break-all">{e["link"]}</p>
-    <p style="margin:0 0 6px;font-weight:bold;color:#5b21b6">Your thali</p>
+    <p style="margin:0 0 6px;font-weight:bold;color:#5b21b6">Your {e["gift"].split()[-1]}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin-bottom:16px">
       {bill_rows}
     </table>
@@ -233,21 +243,21 @@ def build_email(r: Receipt) -> tuple[str, str, str]:
     {support}
   </td></tr>
   <tr><td style="background:#fef3c7;padding:14px 28px;font-size:12px;color:#8a5a3c;text-align:center">
-    Wishing you a bright and happy Diwali ✨
+    {e["wish"]} ✨
   </td></tr>
 </table>
 </td></tr></table>
 </body></html>"""
     text = (
         f"Thank you, {r.sender}!\n\n"
-        f"We received your payment of Rs. {r.amount}. Your Diwali thali for {r.recipient} is ready:\n{r.link}\n\n"
+        f"We received your payment of Rs. {r.amount}. Your {r.gift} for {r.recipient} is ready:\n{r.link}\n\n"
         + "".join(f"{name}: {'Free' if price == 'Free' else 'Rs. ' + price}\n" for name, price in r.lines)
         + f"Shagun for {r.recipient}: Rs. {r.shagun}\n\n"
         + f"Invoice no.: {r.invoice_no}\nDate: {r.paid_on}\nOrder ID: {r.order_id}\n"
         f"Payment ID: {r.payment_id}\nPayment method: {r.method}\nTotal paid: Rs. {r.amount}\n\n"
         "Your invoice is attached as a PDF.\n"
         + (f"Questions? Write to {r.support_email}.\n" if r.support_email else "")
-        + "\nWishing you a bright and happy Diwali!\nDiwali Bazaar"
+        + f"\n{r.wish}!\n{r.brand}"
     )
     return subject, body, text
 

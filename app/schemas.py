@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
+from app.occasions import DEFAULT_OCCASION, OccasionId
+
 NAME_MAX = 30
 NOTE_MAX = 300
 
@@ -16,6 +18,8 @@ Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,30}$")]
 class ThaliContent(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, populate_by_name=True)
 
+    # Which shop the gift came from. Older clients don't send it: those are Diwali thalis.
+    occasion: OccasionId = DEFAULT_OCCASION
     sender: str = Field(alias="from", min_length=1, max_length=NAME_MAX)
     to: str = Field(min_length=1, max_length=NAME_MAX)
     items: list[Slug] = Field(min_length=1, max_length=20)

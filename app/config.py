@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "Diwali Bazaar API"
+    # Shown on receipts and invoices. Keep it equal to BRAND.name in the React app (src/config/brand.ts).
+    brand_name: str = "Diwali Bazaar"
     app_env: Literal["development", "production"] = "development"
     log_level: str = "INFO"
 

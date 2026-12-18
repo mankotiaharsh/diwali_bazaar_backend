@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.models import Thali, ThaliStatus, utcnow
+from app.occasions import OCCASIONS
 from app.pricing import bill_lines
 from app.schemas import CheckoutRequest, CheckoutResponse
 from app.services.cashfree import CashfreeClient, CashfreeError
@@ -59,8 +60,8 @@ async def start_checkout(
         customer_name=req.thali.sender,
         customer_phone=req.phone,
         customer_email=req.email,
-        note=f"Diwali thali from {req.thali.sender} to {req.thali.to}",
-        tags={"app": "diwali-bazaar", "thali": public_id},
+        note=f"{OCCASIONS[req.thali.occasion].gift.capitalize()} from {req.thali.sender} to {req.thali.to}",
+        tags={"app": "diwali-bazaar", "thali": public_id, "occasion": req.thali.occasion},
         return_url=settings.payment_return_url,
         notify_url=settings.payment_notify_url,
         expires_at=utcnow() + timedelta(minutes=settings.order_expiry_minutes),
